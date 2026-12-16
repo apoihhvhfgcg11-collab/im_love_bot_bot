@@ -28,7 +28,6 @@ SOURCE_MOVIE_CHANNEL_ID = int(
     os.environ.get("SOURCE_MOVIE_CHANNEL_ID", "-1006026282209")
 )
 
-# SECOND PRIVATE MOVIE SOURCE CHANNEL
 SOURCE_MOVIE_CHANNEL_2_ID = int(
     os.environ.get("SOURCE_MOVIE_CHANNEL_2_ID", "0")
 )
@@ -66,9 +65,16 @@ BOT_USERNAME = os.environ.get(
 ).replace("@", "").strip()
 
 CHANNEL_INVITE_LINK = "https://t.me/+EB30IZBLq6BiYWVl"
+
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 WEBHOOK_SECRET = hashlib.sha256(BOT_TOKEN.encode()).hexdigest()
 AUTO_DELETE_SECONDS = 300
+
+# --------------------------------
+# HTTP CONNECTION REUSE
+# --------------------------------
+
+HTTP = requests.Session()
 
 print("Bot starting...")
 print("Source Movie Channel ID:", SOURCE_MOVIE_CHANNEL_ID)
@@ -85,10 +91,10 @@ print("Supabase URL:", SUPABASE_URL)
 
 def telegram(method, payload):
     try:
-        response = requests.post(
+        response = HTTP.post(
             f"{API}/{method}",
             json=payload,
-            timeout=60
+            timeout=(5, 25)
         )
 
         try:
@@ -104,6 +110,7 @@ def telegram(method, payload):
             "RESULT:",
             result
         )
+
         return result
 
     except Exception as error:
@@ -131,6 +138,7 @@ def delete_telegram_message(chat_id, message_id):
             "chat_id": chat_id,
             "message_id": message_id
         })
+
         print("AUTO DELETE RESULT:", chat_id, message_id, result)
 
     except Exception as error:
@@ -146,6 +154,7 @@ def schedule_delete(chat_id, message_id):
         delete_telegram_message,
         args=(chat_id, message_id)
     )
+
     timer.daemon = True
     timer.start()
 
@@ -153,6 +162,7 @@ def schedule_delete(chat_id, message_id):
 def schedule_delete_result(result, chat_id):
     if result and result.get("ok"):
         message_id = result.get("result", {}).get("message_id")
+
         if message_id:
             schedule_delete(chat_id, message_id)
 
@@ -168,7 +178,7 @@ def cleanup_expired_join_messages():
             - timedelta(seconds=AUTO_DELETE_SECONDS)
         ).isoformat()
 
-        response = requests.get(
+        response = HTTP.get(
             f"{SUPABASE_URL}/rest/v1/pending_downloads",
             headers=HEADERS,
             params={
@@ -176,7 +186,7 @@ def cleanup_expired_join_messages():
                 "created_at": f"lt.{cutoff}",
                 "join_message_id": "not.is.null"
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         if response.status_code != 200:
@@ -195,15 +205,40 @@ def cleanup_expired_join_messages():
             if chat_id and message_id:
                 delete_telegram_message(chat_id, message_id)
 
-                requests.delete(
+                HTTP.delete(
                     f"{SUPABASE_URL}/rest/v1/pending_downloads",
                     headers=HEADERS,
                     params={"user_id": f"eq.{user_id}"},
-                    timeout=30
+                    timeout=(5, 15)
                 )
 
     except Exception as error:
         print("EXPIRED JOIN CLEANUP ERROR:", error)
+
+
+# --------------------------------
+# BACKGROUND JOIN MESSAGE CLEANUP
+# --------------------------------
+
+def background_cleanup_worker():
+    while True:
+        try:
+            cleanup_expired_join_messages()
+
+        except Exception as error:
+            print("BACKGROUND CLEANUP ERROR:", repr(error))
+
+        time.sleep(60)
+
+
+def start_cleanup_worker():
+    worker = threading.Thread(
+        target=background_cleanup_worker,
+        daemon=True
+    )
+
+    worker.start()
+    print("BACKGROUND CLEANUP WORKER STARTED")
 
 
 # --------------------------------
@@ -438,7 +473,6 @@ def movie_names_match(name1, name2):
         re.search(r"[\u0C80-\u0CFF]", str(name2 or ""))
     )
 
-    # Kannada transliteration K / English C correction
     if has_kannada:
         if a.replace("k", "c") == b.replace("k", "c"):
             return True
@@ -520,7 +554,7 @@ def extract_poster_title(caption):
 
 def register_user(user_id):
     try:
-        response = requests.post(
+        response = HTTP.post(
             f"{SUPABASE_URL}/rest/v1/bot_users",
             headers={
                 **HEADERS,
@@ -528,7 +562,7 @@ def register_user(user_id):
             },
             params={"on_conflict": "user_id"},
             json={"user_id": int(user_id)},
-            timeout=30
+            timeout=(5, 15)
         )
 
         print("USER REGISTER:", user_id, response.status_code, response.text)
@@ -546,7 +580,7 @@ def get_all_users():
 
     try:
         while True:
-            response = requests.get(
+            response = HTTP.get(
                 f"{SUPABASE_URL}/rest/v1/bot_users",
                 headers=HEADERS,
                 params={
@@ -555,7 +589,7 @@ def get_all_users():
                     "offset": str(offset),
                     "order": "user_id.asc"
                 },
-                timeout=30
+                timeout=(5, 20)
             )
 
             if response.status_code != 200:
@@ -563,6 +597,7 @@ def get_all_users():
                 return None
 
             rows = response.json()
+
             users.extend([
                 row["user_id"] for row in rows if row.get("user_id")
             ])
@@ -703,62 +738,91 @@ def check_user_membership(user_id):
 
 
 # --------------------------------
-# SUPABASE MOVIES
+# SUPABASE MOVIES - CACHE
 # --------------------------------
 
-def get_movies():
-    all_movies = []
-    offset = 0
-    page_size = 1000
+MOVIES_CACHE = {
+    "data": None,
+    "time": 0
+}
 
-    try:
-        while True:
-            response = requests.get(
-                f"{SUPABASE_URL}/rest/v1/movie_files",
-                headers={
-                    **HEADERS,
-                    "Range-Unit": "items",
-                    "Range": f"{offset}-{offset + page_size - 1}"
-                },
-                params={
-                    "select": "id,movie_name,file_id,file_type,source_message_id,file_size,source_chat_id",
-                    "order": "id.asc"
-                },
-                timeout=30
-            )
+MOVIES_CACHE_LOCK = threading.Lock()
+MOVIES_CACHE_SECONDS = 20
 
-            if response.status_code not in (200, 206):
-                print(
-                    "SUPABASE MOVIES GET ERROR:",
-                    response.status_code,
-                    response.text
+
+def clear_movies_cache():
+    with MOVIES_CACHE_LOCK:
+        MOVIES_CACHE["data"] = None
+        MOVIES_CACHE["time"] = 0
+
+
+def get_movies(force_refresh=False):
+    now = time.time()
+
+    with MOVIES_CACHE_LOCK:
+
+        if (
+            not force_refresh
+            and MOVIES_CACHE["data"] is not None
+            and now - MOVIES_CACHE["time"] < MOVIES_CACHE_SECONDS
+        ):
+            return MOVIES_CACHE["data"]
+
+        all_movies = []
+        offset = 0
+        page_size = 1000
+
+        try:
+            while True:
+                response = HTTP.get(
+                    f"{SUPABASE_URL}/rest/v1/movie_files",
+                    headers={
+                        **HEADERS,
+                        "Range-Unit": "items",
+                        "Range": f"{offset}-{offset + page_size - 1}"
+                    },
+                    params={
+                        "select": "id,movie_name,file_id,file_type,source_message_id,file_size,source_chat_id",
+                        "order": "id.asc"
+                    },
+                    timeout=(5, 20)
                 )
-                return None
 
-            rows = response.json()
+                if response.status_code not in (200, 206):
+                    print(
+                        "SUPABASE MOVIES GET ERROR:",
+                        response.status_code,
+                        response.text
+                    )
+                    return None
 
-            if not isinstance(rows, list):
-                print("SUPABASE MOVIES INVALID RESPONSE:", rows)
-                return None
+                rows = response.json()
 
-            all_movies.extend(rows)
+                if not isinstance(rows, list):
+                    print("SUPABASE MOVIES INVALID RESPONSE:", rows)
+                    return None
 
-            if len(rows) < page_size:
-                break
+                all_movies.extend(rows)
 
-            offset += page_size
+                if len(rows) < page_size:
+                    break
 
-        print("TOTAL MOVIES LOADED:", len(all_movies))
-        return all_movies
+                offset += page_size
 
-    except Exception as error:
-        print("SUPABASE MOVIES ERROR:", repr(error))
-        return None
+            MOVIES_CACHE["data"] = all_movies
+            MOVIES_CACHE["time"] = time.time()
+
+            print("TOTAL MOVIES LOADED:", len(all_movies))
+            return all_movies
+
+        except Exception as error:
+            print("SUPABASE MOVIES ERROR:", repr(error))
+            return None
 
 
 def get_movie_by_id(movie_id):
     try:
-        response = requests.get(
+        response = HTTP.get(
             f"{SUPABASE_URL}/rest/v1/movie_files",
             headers=HEADERS,
             params={
@@ -766,7 +830,7 @@ def get_movie_by_id(movie_id):
                 "id": f"eq.{movie_id}",
                 "limit": "1"
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         if response.status_code != 200:
@@ -782,7 +846,7 @@ def get_movie_by_id(movie_id):
 
 
 # --------------------------------
-# SAVE EVERY SOURCE POST SEPARATELY
+# SAVE SOURCE POST - DIRECT LOOKUP
 # --------------------------------
 
 def save_movie(
@@ -805,65 +869,74 @@ def save_movie(
     if source_chat_id is None:
         source_chat_id = SOURCE_MOVIE_CHANNEL_ID
 
-    movies = get_movies()
-
-    if movies is None:
-        return False
-
-    existing = None
-
-    for movie in movies:
-        old_chat_id = movie.get("source_chat_id")
-
-        if old_chat_id is None:
-            old_chat_id = SOURCE_MOVIE_CHANNEL_ID
-
-        if (
-            str(old_chat_id) == str(source_chat_id)
-            and str(movie.get("source_message_id")) == str(source_message_id)
-        ):
-            existing = movie
-            break
-
     movie_data = {
         "movie_name": movie_name,
         "file_id": file_id,
         "file_type": file_type,
-        "source_message_id": source_message_id,
+        "source_message_id": int(source_message_id),
         "file_size": int(file_size) if file_size is not None else None,
         "source_chat_id": int(source_chat_id)
     }
 
-    if existing:
-        try:
-            response = requests.patch(
+    try:
+        lookup_params = {
+            "select": "id",
+            "source_message_id": f"eq.{source_message_id}",
+            "limit": "1"
+        }
+
+        if str(source_chat_id) == str(SOURCE_MOVIE_CHANNEL_ID):
+            lookup_params["or"] = (
+                f"(source_chat_id.eq.{source_chat_id},source_chat_id.is.null)"
+            )
+        else:
+            lookup_params["source_chat_id"] = f"eq.{source_chat_id}"
+
+        response = HTTP.get(
+            f"{SUPABASE_URL}/rest/v1/movie_files",
+            headers=HEADERS,
+            params=lookup_params,
+            timeout=(5, 15)
+        )
+
+        if response.status_code != 200:
+            print("MOVIE LOOKUP ERROR:", response.status_code, response.text)
+            return False
+
+        existing = response.json()
+
+        if existing:
+            response = HTTP.patch(
                 f"{SUPABASE_URL}/rest/v1/movie_files",
                 headers=HEADERS,
-                params={"id": f"eq.{existing['id']}"},
+                params={"id": f"eq.{existing[0]['id']}"},
                 json=movie_data,
-                timeout=30
+                timeout=(5, 15)
             )
 
             print("MOVIE SOURCE UPDATED:", response.status_code, response.text)
-            return response.status_code in (200, 204)
 
-        except Exception as error:
-            print("MOVIE UPDATE ERROR:", error)
-            return False
+            success = response.status_code in (200, 204)
 
-    try:
-        response = requests.post(
-            f"{SUPABASE_URL}/rest/v1/movie_files",
-            headers=HEADERS,
-            json=movie_data,
-            timeout=30
-        )
+        else:
+            response = HTTP.post(
+                f"{SUPABASE_URL}/rest/v1/movie_files",
+                headers=HEADERS,
+                json=movie_data,
+                timeout=(5, 15)
+            )
 
-        print("MOVIE INSERTED:", response.status_code, response.text)
-        return response.status_code in (200, 201)
+            print("MOVIE INSERTED:", response.status_code, response.text)
+
+            success = response.status_code in (200, 201)
+
+        if success:
+            clear_movies_cache()
+
+        return success
 
     except Exception as error:
-        print("MOVIE INSERT ERROR:", error)
+        print("MOVIE SAVE ERROR:", repr(error))
         return False
 
 
@@ -877,7 +950,6 @@ def find_movies(typed_name):
     if movies is None:
         return []
 
-    # TEXT-ONLY LINK POSTS MUST NOT CREATE DOWNLOAD BUTTONS
     matches = [
         movie for movie in movies
         if movie.get("file_id")
@@ -909,7 +981,7 @@ def find_movies(typed_name):
 
 def save_pending_download(user_id, movie_id):
     try:
-        response = requests.post(
+        response = HTTP.post(
             f"{SUPABASE_URL}/rest/v1/pending_downloads",
             headers={
                 **HEADERS,
@@ -920,7 +992,7 @@ def save_pending_download(user_id, movie_id):
                 "user_id": int(user_id),
                 "movie_id": int(movie_id)
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         print(
@@ -940,7 +1012,7 @@ def save_pending_download(user_id, movie_id):
 
 def update_pending_join_message(user_id, chat_id, message_id):
     try:
-        response = requests.patch(
+        response = HTTP.patch(
             f"{SUPABASE_URL}/rest/v1/pending_downloads",
             headers=HEADERS,
             params={"user_id": f"eq.{user_id}"},
@@ -948,7 +1020,7 @@ def update_pending_join_message(user_id, chat_id, message_id):
                 "join_chat_id": int(chat_id),
                 "join_message_id": int(message_id)
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         print("JOIN MESSAGE ID SAVE:", response.status_code, response.text)
@@ -961,7 +1033,7 @@ def update_pending_join_message(user_id, chat_id, message_id):
 
 def get_pending_download(user_id):
     try:
-        response = requests.get(
+        response = HTTP.get(
             f"{SUPABASE_URL}/rest/v1/pending_downloads",
             headers=HEADERS,
             params={
@@ -969,7 +1041,7 @@ def get_pending_download(user_id):
                 "user_id": f"eq.{user_id}",
                 "limit": "1"
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         print("PENDING LOOKUP:", user_id, response.status_code, response.text)
@@ -987,11 +1059,11 @@ def get_pending_download(user_id):
 
 def delete_pending_download(user_id):
     try:
-        response = requests.delete(
+        response = HTTP.delete(
             f"{SUPABASE_URL}/rest/v1/pending_downloads",
             headers=HEADERS,
             params={"user_id": f"eq.{user_id}"},
-            timeout=30
+            timeout=(5, 15)
         )
 
         print("PENDING DELETE:", response.status_code, response.text)
@@ -1008,7 +1080,7 @@ def delete_pending_download(user_id):
 
 def has_user_requested_once(user_id):
     try:
-        response = requests.get(
+        response = HTTP.get(
             f"{SUPABASE_URL}/rest/v1/user_request_once",
             headers=HEADERS,
             params={
@@ -1016,7 +1088,7 @@ def has_user_requested_once(user_id):
                 "user_id": f"eq.{user_id}",
                 "limit": "1"
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         print(
@@ -1060,7 +1132,7 @@ def has_user_requested_once(user_id):
 
 def save_user_request_once(user_id):
     try:
-        response = requests.post(
+        response = HTTP.post(
             f"{SUPABASE_URL}/rest/v1/user_request_once",
             headers={
                 **HEADERS,
@@ -1071,7 +1143,7 @@ def save_user_request_once(user_id):
                 "user_id": int(user_id),
                 "created_at": datetime.now(timezone.utc).isoformat()
             },
-            timeout=30
+            timeout=(5, 15)
         )
 
         print(
@@ -1131,10 +1203,10 @@ def get_file_size_bytes(movie):
 
     if file_id:
         try:
-            response = requests.get(
+            response = HTTP.get(
                 f"{API}/getFile",
                 params={"file_id": file_id},
-                timeout=30
+                timeout=(5, 15)
             )
 
             data = response.json()
@@ -1203,6 +1275,7 @@ def extract_poster_metadata(caption):
     language = language_match.group(1).strip() if language_match else ""
 
     language = language.strip()
+
     language = re.sub(
         r"^[^\w\u0C80-\u0CFF]+|[^\w\u0C80-\u0CFF]+$",
         "",
@@ -1217,7 +1290,6 @@ def extract_poster_metadata(caption):
 
 # --------------------------------
 # DOWNLOAD BUTTONS + SHARE BUTTON
-# Movie Name | Language | Year | File Size
 # --------------------------------
 
 def get_buttons(movies, poster_caption="", poster_movie_name=""):
@@ -1276,10 +1348,6 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
 
         suffix = " | ".join(suffix_parts)
 
-        # --------------------------------
-        # SECOND SOURCE CHANNEL BUTTON
-        # --------------------------------
-
         source_chat_id = movie.get("source_chat_id")
 
         if (
@@ -1289,13 +1357,11 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
             button_text = "🟢⬇️Download"
 
         else:
-            # FIRST SOURCE CHANNEL BUTTON
-            # KEEP ORIGINAL BUTTON TEXT EXACTLY AS BEFORE
-
             button_text = f"🎬 {display_title} | {suffix}"
 
             if len(button_text) > 64:
                 fixed_suffix = f" | {suffix}"
+
                 available_title_length = (
                     64 - len("🎬 ") - len(fixed_suffix)
                 )
@@ -1336,9 +1402,7 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
             "url": deep_link
         }])
 
-    # --------------------------------
-    # SHARE MOVIES BUTTON - LAST BUTTON
-    # --------------------------------
+    # SHARE BUTTON - LAST BUTTON
 
     share_channel_link = "https://t.me/+P7zk8IVIVb9hYjZl"
 
@@ -1502,10 +1566,7 @@ def index_movie_file(message):
     source_message_id = message.get("message_id")
     source_chat_id = message.get("chat", {}).get("id")
 
-    # --------------------------------
     # SECOND CHANNEL TEXT / LINK POSTS
-    # SAVE THEM UNDER THE PREVIOUS MOVIE
-    # --------------------------------
 
     if (
         str(source_chat_id) == str(SOURCE_MOVIE_CHANNEL_2_ID)
@@ -1599,11 +1660,10 @@ def index_movie_file(message):
             source_message_id,
             success
         )
+
         return
 
-    # --------------------------------
     # NORMAL MOVIE FILE / PHOTO INDEXING
-    # --------------------------------
 
     file_id = None
     file_type = None
@@ -1744,9 +1804,6 @@ def deliver_movie_to_user(user_id, movie):
         if item_source_chat is None:
             item_source_chat = SOURCE_MOVIE_CHANNEL_ID
 
-        # SECOND SOURCE:
-        # ONLY THE SELECTED MOVIE'S POSTS FROM SECOND SOURCE
-        # INCLUDING ITS TEXT / LINK POSTS
         if is_second_source_movie:
             if str(item_source_chat) != str(SOURCE_MOVIE_CHANNEL_2_ID):
                 continue
@@ -1759,8 +1816,6 @@ def deliver_movie_to_user(user_id, movie):
 
             related_movies.append(item)
 
-        # FIRST SOURCE:
-        # KEEP THE EXISTING FILE DELIVERY BEHAVIOUR
         else:
             if not item.get("file_id"):
                 continue
@@ -1832,9 +1887,11 @@ def deliver_movie_to_user(user_id, movie):
 
     for item in related_movies:
         source_message_id = item.get("source_message_id")
+
         source_chat_id = (
             item.get("source_chat_id") or SOURCE_MOVIE_CHANNEL_ID
         )
+
         movie_name = item.get("movie_name", "Movie")
         file_type = item.get("file_type", "")
 
@@ -1842,23 +1899,12 @@ def deliver_movie_to_user(user_id, movie):
             failed_count += 1
             continue
 
-        # --------------------------------
-        # SECOND SOURCE:
-        # COPY ORIGINAL POST WITH ORIGINAL CAPTION
-        # POSTER CAPTION LINKS WILL REMAIN UNCHANGED
-        # --------------------------------
-
         if is_second_source_movie:
             copy_payload = {
                 "chat_id": user_id,
                 "from_chat_id": source_chat_id,
                 "message_id": source_message_id
             }
-
-        # --------------------------------
-        # FIRST SOURCE:
-        # KEEP EXISTING CAPTION BEHAVIOUR UNCHANGED
-        # --------------------------------
 
         else:
             copy_payload = {
@@ -2000,7 +2046,6 @@ def handle_start(message):
             "Request Join Wait 10 Sec👇.\n"
             "➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️\n\n"
             "ರಿಕ್ವೆಸ್ಟ್ ಜಾಯಿನ್ wait 10 ಸೆಕೆಂಡ್👇.\n"
-
         ),
         "reply_markup": {
             "inline_keyboard": [[
@@ -2083,7 +2128,6 @@ def handle_join_request(join_request):
     join_chat_id = pending.get("join_chat_id")
     join_message_id = pending.get("join_message_id")
 
-    # JOIN REQUEST ಬಂದ ತಕ್ಷಣ REQUEST BUTTON MESSAGE DELETE
     if join_chat_id and join_message_id:
         delete_telegram_message(join_chat_id, join_message_id)
 
@@ -2146,12 +2190,6 @@ def webhook():
     if secret != WEBHOOK_SECRET:
         print("WEBHOOK ERROR: SECRET TOKEN DOES NOT MATCH")
         return jsonify({"ok": False}), 403
-
-    try:
-        cleanup_expired_join_messages()
-
-    except Exception as error:
-        print("JOIN MESSAGE CLEANUP ERROR:", repr(error))
 
     data = request.get_json(silent=True) or {}
 
@@ -2259,7 +2297,7 @@ def setup_webhook():
         return
 
     try:
-        response = requests.post(
+        response = HTTP.post(
             f"{API}/setWebhook",
             json={
                 "url": render_url.rstrip("/") + "/webhook",
@@ -2270,14 +2308,14 @@ def setup_webhook():
                     "chat_join_request"
                 ]
             },
-            timeout=30
+            timeout=(5, 20)
         )
 
         print("WEBHOOK SETUP:", response.text)
 
-        info = requests.get(
+        info = HTTP.get(
             f"{API}/getWebhookInfo",
-            timeout=30
+            timeout=(5, 20)
         )
 
         print("WEBHOOK INFO:", info.text)
@@ -2285,6 +2323,12 @@ def setup_webhook():
     except Exception as error:
         print("WEBHOOK SETUP ERROR:", error)
 
+
+# --------------------------------
+# START BACKGROUND WORKER
+# --------------------------------
+
+start_cleanup_worker()
 
 setup_webhook()
 
