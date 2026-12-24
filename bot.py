@@ -18,10 +18,11 @@ app = Flask(__name__)
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 CHANNEL_1_ID = int(os.environ["CHANNEL_1_ID"])
 
+# EXISTING CHANNEL + TWO NEW CHANNELS
 DESTINATION_IDS = [
     int(os.environ["CHANNEL_2_ID"]),
-    int(os.environ["CHANNEL_3_ID"]),
-    int(os.environ["CHANNEL_4_ID"])
+    -1006032874312,
+    -1006055907617
 ]
 
 SOURCE_MOVIE_CHANNEL_ID = int(
@@ -83,6 +84,7 @@ print("All Source Movie Channel IDs:", SOURCE_MOVIE_CHANNEL_IDS)
 print("Join Request Channel ID:", MOVIE_CHANNEL_ID)
 print("Poster Channel ID:", POSTER_CHANNEL_ID)
 print("Supabase URL:", SUPABASE_URL)
+print("ALL DESTINATION CHANNELS:", DESTINATION_IDS)
 
 
 # --------------------------------
@@ -2273,11 +2275,19 @@ def webhook():
             message_id = channel_post.get("message_id")
 
             for destination in DESTINATION_IDS:
-                telegram("copyMessage", {
+                result = telegram("copyMessage", {
                     "chat_id": destination,
                     "from_chat_id": CHANNEL_1_ID,
                     "message_id": message_id
                 })
+
+                print(
+                    "CHANNEL COPY RESULT:",
+                    "DESTINATION:",
+                    destination,
+                    "RESULT:",
+                    result
+                )
 
             return jsonify({"ok": True})
 
