@@ -1492,25 +1492,50 @@ def publish_poster(message):
         + "\n\n👑 𝐂𝐋𝐈𝐂𝐊 𝐁𝐔𝐓𝐓𝐎𝐍 𝐓𝐎 𝐃𝐎𝐖𝐍𝐋𝐎𝐀𝐃 👑"
     )
 
-    result = telegram("sendPhoto", {
-        "chat_id": POSTER_CHANNEL_ID,
-        "photo": photos[-1]["file_id"],
-        "caption": poster_caption,
-        "reply_markup": get_buttons(
-            movies,
-            caption,
-            poster_movie_name
-        )
-    })
+    poster_channels = [
+        POSTER_CHANNEL_ID,
+        -1006032874312,
+        -1006055907617
+    ]
 
-    if result.get("ok"):
-        send_admin(
-            "✅ ಪೋಸ್ಟರ್ ಚಾನೆಲ್‌ಗೆ ಹೋಗಿದೆ!\n"
-            f"Poster Title: {poster_movie_name}\n"
-            f"ಒಟ್ಟು ಫೈಲ್ ದಾಖಲೆಗಳು: {len(movies)}"
+    reply_markup = get_buttons(
+        movies,
+        caption,
+        poster_movie_name
+    )
+
+    success_count = 0
+    failed_count = 0
+
+    for channel_id in poster_channels:
+        result = telegram("sendPhoto", {
+            "chat_id": channel_id,
+            "photo": photos[-1]["file_id"],
+            "caption": poster_caption,
+            "reply_markup": reply_markup
+        })
+
+        print(
+            "POSTER SEND RESULT:",
+            "CHANNEL:",
+            channel_id,
+            "RESULT:",
+            result
         )
-    else:
-        send_admin("❌ ಪೋಸ್ಟರ್ ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ:\n" + str(result))
+
+        if result.get("ok"):
+            success_count += 1
+        else:
+            failed_count += 1
+
+    send_admin(
+        "📢 POSTER SENDING COMPLETED\n\n"
+        f"🎬 Poster Title: {poster_movie_name}\n"
+        f"📁 ಒಟ್ಟು ಫೈಲ್ ದಾಖಲೆಗಳು: {len(movies)}\n\n"
+        f"✅ ಯಶಸ್ವಿಯಾಗಿ ಹೋದ ಚಾನೆಲ್‌ಗಳು: {success_count}\n"
+        f"❌ ವಿಫಲವಾದ ಚಾನೆಲ್‌ಗಳು: {failed_count}\n\n"
+        f"ಒಟ್ಟು ಚಾನೆಲ್‌ಗಳು: {len(poster_channels)}"
+    )
 
 
 # --------------------------------
