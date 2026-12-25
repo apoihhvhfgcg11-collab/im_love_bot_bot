@@ -1512,8 +1512,10 @@ def publish_poster(message):
             "chat_id": channel_id,
             "photo": photos[-1]["file_id"],
             "caption": poster_caption,
-            "reply_markup": reply_markup
+            "reply_markup": reply_markup,
+            "has_spoiler": True
         })
+        
 
         print(
             "POSTER SEND RESULT:",
