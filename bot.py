@@ -68,8 +68,14 @@ BOT_USERNAME = os.environ.get(
 CHANNEL_INVITE_LINK = "https://t.me/+EB30IZBLq6BiYWVl"
 
 # --------------------------------
-# BROADCAST JOIN MESSAGE TRACKING
+# ADMIN PHOTO BROADCAST STATE
 # --------------------------------
+
+ADMIN_BROADCAST_STATE = {
+    "step": None,
+    "photo_file_id": None,
+    "button_name": None
+}
 
 BROADCAST_JOIN_MESSAGES = {}
 BROADCAST_JOIN_LOCK = threading.Lock()
@@ -623,6 +629,130 @@ def get_all_users():
         return None
 
 
+# --------------------------------
+# ADMIN PHOTO BROADCAST STEP HANDLER
+# --------------------------------
+
+def handle_admin_broadcast_step(message):
+    user_id = message.get("from", {}).get("id")
+    chat_type = message.get("chat", {}).get("type")
+
+    if user_id != ADMIN_ID or chat_type != "private":
+        return False
+
+    step = ADMIN_BROADCAST_STATE.get("step")
+
+    if not step:
+        return False
+
+    text = (message.get("text") or "").strip()
+
+    if text == "/cancel":
+        ADMIN_BROADCAST_STATE["step"] = None
+        ADMIN_BROADCAST_STATE["photo_file_id"] = None
+        ADMIN_BROADCAST_STATE["button_name"] = None
+        send_admin("❌ Broadcast ರದ್ದು ಮಾಡಲಾಗಿದೆ.")
+        return True
+
+    if step == "photo":
+        photos = message.get("photo", [])
+
+        if not photos:
+            send_admin("❌ ದಯವಿಟ್ಟು ಫೋಟೋ ಕಳುಹಿಸಿ.")
+            return True
+
+        ADMIN_BROADCAST_STATE["photo_file_id"] = photos[-1]["file_id"]
+        ADMIN_BROADCAST_STATE["step"] = "button_name"
+
+        send_admin("🔘 ಈಗ ಬಟನ್ ಹೆಸರು ಕಳುಹಿಸಿ.")
+        return True
+
+    if step == "button_name":
+        if not text:
+            send_admin("❌ ಬಟನ್ ಹೆಸರು ಟೆಕ್ಸ್ಟ್ ಆಗಿ ಕಳುಹಿಸಿ.")
+            return True
+
+        if text.startswith("/"):
+            send_admin("❌ ಸರಿಯಾದ ಬಟನ್ ಹೆಸರು ಕಳುಹಿಸಿ.")
+            return True
+
+        ADMIN_BROADCAST_STATE["button_name"] = text[:64]
+        ADMIN_BROADCAST_STATE["step"] = "link"
+
+        send_admin("🔗 ಈಗ ಬಟನ್‌ಗೆ ಬೇಕಾದ ಲಿಂಕ್ ಕಳುಹಿಸಿ.")
+        return True
+
+    if step == "link":
+        if not text.startswith(("https://", "http://")):
+            send_admin("❌ ಸರಿಯಾದ http:// ಅಥವಾ https:// ಲಿಂಕ್ ಕಳುಹಿಸಿ.")
+            return True
+
+        photo_file_id = ADMIN_BROADCAST_STATE.get("photo_file_id")
+        button_name = ADMIN_BROADCAST_STATE.get("button_name")
+        broadcast_link = text
+
+        ADMIN_BROADCAST_STATE["step"] = None
+        ADMIN_BROADCAST_STATE["photo_file_id"] = None
+        ADMIN_BROADCAST_STATE["button_name"] = None
+
+        users = get_all_users()
+
+        if users is None:
+            send_admin("❌ Users Database ಓದಲು ಆಗಲಿಲ್ಲ.")
+            return True
+
+        if not users:
+            send_admin("ಯಾವುದೇ Users ಇಲ್ಲ.")
+            return True
+
+        send_admin(
+            "📢 Photo Broadcast ಪ್ರಾರಂಭವಾಗಿದೆ.\n"
+            f"ಒಟ್ಟು Users: {len(users)}"
+        )
+
+        success = 0
+        failed = 0
+
+        for target_id in users:
+            result = telegram("sendPhoto", {
+                "chat_id": target_id,
+                "photo": photo_file_id,
+                "reply_markup": {
+                    "inline_keyboard": [[
+                        {
+                            "text": button_name,
+                            "url": broadcast_link
+                        }
+                    ]]
+                }
+            })
+
+            if result.get("ok"):
+                success += 1
+                sent_message_id = result.get("result", {}).get("message_id")
+
+                if sent_message_id:
+                    with BROADCAST_JOIN_LOCK:
+                        BROADCAST_JOIN_MESSAGES.setdefault(
+                            int(target_id), []
+                        ).append(int(sent_message_id))
+            else:
+                failed += 1
+                print("PHOTO BROADCAST FAILED:", target_id, result)
+
+            time.sleep(0.05)
+
+        send_admin(
+            "✅ PHOTO BROADCAST COMPLETED\n\n"
+            f"👥 ಒಟ್ಟು Users: {len(users)}\n"
+            f"✅ ಯಶಸ್ವಿ: {success}\n"
+            f"❌ ವಿಫಲ: {failed}"
+        )
+        return True
+
+    return False
+
+
 def handle_admin_command(message):
     user_id = message.get("from", {}).get("id")
     text = message.get("text", "").strip()
@@ -665,73 +795,14 @@ def handle_admin_command(message):
         return True
 
     if command == "/broadcast":
-        parts = text.split(maxsplit=1)
-
-        if len(parts) < 2 or not parts[1].strip():
-            send_admin(
-                "❌ ಮೆಸೇಜ್ ಬರೆಯಿರಿ.\n\n"
-                "ಉದಾಹರಣೆ:\n"
-                "/broadcast ಹೊಸ ಸಿನಿಮಾ ಬಂದಿದೆ 🎬"
-            )
-            return True
-
-        broadcast_text = parts[1].strip()
-        users = get_all_users()
-
-        if users is None:
-            send_admin("❌ Users Database ಓದಲು ಆಗಲಿಲ್ಲ.")
-            return True
-
-        if not users:
-            send_admin("ಯಾವುದೇ Users ಇಲ್ಲ.")
-            return True
+        ADMIN_BROADCAST_STATE["step"] = "photo"
+        ADMIN_BROADCAST_STATE["photo_file_id"] = None
+        ADMIN_BROADCAST_STATE["button_name"] = None
 
         send_admin(
-            "📢 Broadcast ಪ್ರಾರಂಭವಾಗಿದೆ.\n"
-            f"ಒಟ್ಟು Users: {len(users)}"
+            "📸 Broadcast ಮಾಡಲು ಫೋಟೋ ಕಳುಹಿಸಿ.\n\n"
+            "ರದ್ದು ಮಾಡಲು /cancel ಕಳುಹಿಸಿ."
         )
-
-        success = 0
-        failed = 0
-
-        for target_id in users:
-            result = telegram("sendMessage", {
-                "chat_id": target_id,
-                "text": broadcast_text,
-                "reply_markup": {
-                    "inline_keyboard": [[
-                        {
-                            "text": "💎 REQUEST JOIN",
-                            "url": CHANNEL_INVITE_LINK
-                        }
-                    ]]
-                }
-            })
-
-            if result.get("ok"):
-                success += 1
-
-                message_id = result.get("result", {}).get("message_id")
-
-                if message_id:
-                    with BROADCAST_JOIN_LOCK:
-                        BROADCAST_JOIN_MESSAGES.setdefault(
-                            int(target_id), []
-                        ).append(int(message_id))
-
-            else:
-                failed += 1
-                print("BROADCAST FAILED:", target_id, result)
-
-            time.sleep(0.05)
-
-        send_admin(
-            "✅ BROADCAST COMPLETED\n\n"
-            f"👥 ಒಟ್ಟು Users: {len(users)}\n"
-            f"✅ ಮೆಸೇಜ್ ಹೋದವರು: {success}\n"
-            f"❌ ಮೆಸೇಜ್ ಹೋಗದವರು: {failed}"
-        )
-
         return True
 
     return False
@@ -1184,6 +1255,8 @@ def save_user_request_once(user_id):
     except Exception as error:
         print("DAILY REQUEST SAVE ERROR:", error)
         return False
+
+
 # --------------------------------
 # FILE SIZE - SUPPORT LARGE FILE SIZES
 # --------------------------------
@@ -1464,7 +1537,6 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
     print("SHARE BUTTON ADDED: LAST")
 
     return {"inline_keyboard": keyboard}
-
 
 # --------------------------------
 # ADMIN POSTER
@@ -2148,15 +2220,12 @@ def handle_join_request(join_request):
     print("REQUEST USER ID:", user_id)
     print("--------------------------------")
 
-    if str(received_channel_id) != str(MOVIE_CHANNEL_ID):
-        print("JOIN REQUEST IGNORED: CHANNEL ID DOES NOT MATCH")
-        return
-
     if not user_id:
         print("JOIN REQUEST ERROR: USER ID MISSING")
         return
 
-    # DELETE ONLY THIS USER'S BROADCAST MESSAGES
+    # DELETE THIS USER'S PHOTO BROADCAST MESSAGE IMMEDIATELY
+    # Works for any channel where the bot receives a join request.
     with BROADCAST_JOIN_LOCK:
         broadcast_messages = BROADCAST_JOIN_MESSAGES.pop(
             int(user_id), []
@@ -2166,10 +2235,19 @@ def handle_join_request(join_request):
         delete_telegram_message(user_id, message_id)
 
     print(
-        "BROADCAST MESSAGES AUTO DELETED:",
+        "BROADCAST PHOTO MESSAGES AUTO DELETED:",
         user_id,
         broadcast_messages
     )
+
+    # Existing movie request flow applies only to MOVIE_CHANNEL_ID.
+    if str(received_channel_id) != str(MOVIE_CHANNEL_ID):
+        print(
+            "OTHER CHANNEL JOIN REQUEST:",
+            received_channel_id,
+            "- BROADCAST DELETED, MOVIE FLOW SKIPPED"
+        )
+        return
 
     pending = get_pending_download(user_id)
 
@@ -2279,6 +2357,17 @@ def webhook():
         text = message.get("text", "")
 
         print("PRIVATE MESSAGE:", user_id, chat_type, text)
+
+        # ADMIN PHOTO BROADCAST CONVERSATION
+        if user_id == ADMIN_ID and chat_type == "private":
+            try:
+                if handle_admin_broadcast_step(message):
+                    return jsonify({"ok": True})
+
+            except Exception as error:
+                print("ADMIN BROADCAST STEP ERROR:", repr(error))
+                send_admin("❌ Broadcast Error:\n" + str(error))
+                return jsonify({"ok": True})
 
         if text.startswith("/start"):
             try:
