@@ -18,6 +18,7 @@ app = Flask(__name__)
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 CHANNEL_1_ID = int(os.environ["CHANNEL_1_ID"])
 
+# EXISTING CHANNEL + TWO NEW CHANNELS
 DESTINATION_IDS = [
     int(os.environ["CHANNEL_2_ID"]),
     -1005992385437,
@@ -75,18 +76,6 @@ AUTO_DELETE_SECONDS = 300
 # --------------------------------
 
 HTTP = requests.Session()
-
-# --------------------------------
-# PHOTO BROADCAST STATE
-# --------------------------------
-
-BROADCAST_STATE = {
-    "step": None,
-    "photo_file_id": None,
-    "caption": ""
-}
-
-BROADCAST_LOCK = threading.Lock()
 
 print("Bot starting...")
 print("Source Movie Channel ID:", SOURCE_MOVIE_CHANNEL_ID)
@@ -259,29 +248,29 @@ def start_cleanup_worker():
 # --------------------------------
 
 VOWELS = {
-    "à²…": "a", "à²†": "aa", "à²‡": "i", "à²ˆ": "ii",
-    "à²‰": "u", "à²Š": "uu", "à²‹": "ru", "à²Ž": "e",
-    "à²": "ee", "à²": "ai", "à²’": "o", "à²“": "oo",
-    "à²”": "au"
+    "ಅ": "a", "ಆ": "aa", "ಇ": "i", "ಈ": "ii",
+    "ಉ": "u", "ಊ": "uu", "ಋ": "ru", "ಎ": "e",
+    "ಏ": "ee", "ಐ": "ai", "ಒ": "o", "ಓ": "oo",
+    "ಔ": "au"
 }
 
 CONSONANTS = {
-    "à²•": "k", "à²–": "kh", "à²—": "g", "à²˜": "gh",
-    "à²™": "ng", "à²š": "ch", "à²›": "chh", "à²œ": "j",
-    "à²": "jh", "à²ž": "ny", "à²Ÿ": "t", "à² ": "th",
-    "à²¡": "d", "à²¢": "dh", "à²£": "n", "à²¤": "t",
-    "à²¥": "th", "à²¦": "d", "à²§": "dh", "à²¨": "n",
-    "à²ª": "p", "à²«": "ph", "à²¬": "b", "à²­": "bh",
-    "à²®": "m", "à²¯": "y", "à²°": "r", "à²²": "l",
-    "à²µ": "v", "à²¶": "sh", "à²·": "sh", "à²¸": "s",
-    "à²¹": "h", "à²³": "l"
+    "ಕ": "k", "ಖ": "kh", "ಗ": "g", "ಘ": "gh",
+    "ಙ": "ng", "ಚ": "ch", "ಛ": "chh", "ಜ": "j",
+    "ಝ": "jh", "ಞ": "ny", "ಟ": "t", "ಠ": "th",
+    "ಡ": "d", "ಢ": "dh", "ಣ": "n", "ತ": "t",
+    "ಥ": "th", "ದ": "d", "ಧ": "dh", "ನ": "n",
+    "ಪ": "p", "ಫ": "ph", "ಬ": "b", "ಭ": "bh",
+    "ಮ": "m", "ಯ": "y", "ರ": "r", "ಲ": "l",
+    "ವ": "v", "ಶ": "sh", "ಷ": "sh", "ಸ": "s",
+    "ಹ": "h", "ಳ": "l"
 }
 
 SIGNS = {
-    "à²¾": "aa", "à²¿": "i", "à³€": "ii",
-    "à³": "u", "à³‚": "uu", "à³ƒ": "ru",
-    "à³†": "e", "à³‡": "ee", "à³ˆ": "ai",
-    "à³Š": "o", "à³‹": "oo", "à³Œ": "au"
+    "ಾ": "aa", "ಿ": "i", "ೀ": "ii",
+    "ು": "u", "ೂ": "uu", "ೃ": "ru",
+    "ೆ": "e", "ೇ": "ee", "ೈ": "ai",
+    "ೊ": "o", "ೋ": "oo", "ೌ": "au"
 }
 
 
@@ -328,7 +317,7 @@ def transliterate(text):
         elif ch in CONSONANTS:
             value = CONSONANTS[ch]
 
-            if i + 1 < len(text) and text[i + 1] == "à³":
+            if i + 1 < len(text) and text[i + 1] == "್":
                 result.append(value)
                 i += 1
 
@@ -339,10 +328,10 @@ def transliterate(text):
             else:
                 result.append(value + "a")
 
-        elif ch == "à²‚":
+        elif ch == "ಂ":
             result.append("n")
 
-        elif ch == "à²ƒ":
+        elif ch == "ಃ":
             result.append("h")
 
         else:
@@ -402,7 +391,7 @@ def remove_movie_details(name):
         r"predvd|pre\s*dvd|dvd|"
         r"amzn|nf|sunxt|zee5|hotstar|"
         r"kannada|english|hindi|tamil|telugu|malayalam|"
-        r"à²•à²¨à³à²¨à²¡|à²‡à²‚à²—à³à²²à²¿à²·à³|à²¹à²¿à²‚à²¦à²¿|à²¤à²®à²¿à²³à³|à²¤à³†à²²à³à²—à³|à²®à²²à²¯à²¾à²³à²‚|"
+        r"ಕನ್ನಡ|ಇಂಗ್ಲಿಷ್|ಹಿಂದಿ|ತಮಿಳು|ತೆಲುಗು|ಮಲಯಾಳಂ|"
         r"kr|filmy|kan|hq|hd|fullhd|"
         r"original|sample|movie|movies"
         r")\b",
@@ -518,13 +507,13 @@ def extract_poster_title(caption):
     lines = [line.strip() for line in caption.splitlines() if line.strip()]
 
     title_match = re.search(
-        r"(?im)^[ \t]*(?:ðŸŽ¬[ \t]*)?Title[ \t]*[:ï¼š\-][ \t]*(.+?)[ \t]*$",
+        r"(?im)^[ \t]*(?:🎬[ \t]*)?Title[ \t]*[:：\-][ \t]*(.+?)[ \t]*$",
         caption
     )
 
     if title_match:
         title = title_match.group(1).strip()
-        title = title.lstrip("-â€“â€” \u00a0").strip()
+        title = title.lstrip("-–— \u00a0").strip()
 
         if title and not re.match(
             r"(?i)^(?:year|quality|language|size|file\s*size|channel\s*link)\b",
@@ -534,10 +523,10 @@ def extract_poster_title(caption):
             return clean_name(title)
 
     for line in lines:
-        line = re.sub(r"^[ \t]*ðŸŽ¬[ \t]*", "", line).strip()
+        line = re.sub(r"^[ \t]*🎬[ \t]*", "", line).strip()
 
         if re.match(
-            r"(?i)^[ \t]*Title[ \t]*[:ï¼š\-][ \t]*$",
+            r"(?i)^[ \t]*Title[ \t]*[:：\-][ \t]*$",
             line
         ):
             continue
@@ -562,7 +551,7 @@ def extract_poster_title(caption):
 
 
 # --------------------------------
-# USER DATABASE
+# USER DATABASE / BROADCAST
 # --------------------------------
 
 def register_user(user_id):
@@ -627,313 +616,6 @@ def get_all_users():
         return None
 
 
-# --------------------------------
-# PHOTO BROADCAST FUNCTIONS
-# --------------------------------
-
-def start_photo_broadcast():
-    with BROADCAST_LOCK:
-        BROADCAST_STATE["step"] = "photo"
-        BROADCAST_STATE["photo_file_id"] = None
-        BROADCAST_STATE["caption"] = ""
-
-    send_admin(
-        "ðŸ“¢ PHOTO BROADCAST\n\n"
-        "à²®à³Šà²¦à²²à³ Photo à²œà³Šà²¤à³†à²—à³† Caption à²•à²³à³à²¹à²¿à²¸à²¿.\n\n"
-        "âŒ Cancel à²®à²¾à²¡à²²à³ /cancel à²•à²³à³à²¹à²¿à²¸à²¿."
-    )
-
-
-def save_broadcast_message(user_id, message_id, invite_link):
-    try:
-        response = HTTP.patch(
-            f"{SUPABASE_URL}/rest/v1/bot_users",
-            headers=HEADERS,
-            params={"user_id": f"eq.{user_id}"},
-            json={
-                "broadcast_message_id": int(message_id),
-                "broadcast_chat_id": int(user_id),
-                "broadcast_invite_link": invite_link
-            },
-            timeout=(5, 15)
-        )
-
-        print(
-            "BROADCAST MESSAGE SAVED:",
-            user_id,
-            response.status_code,
-            response.text
-        )
-
-        return response.status_code in (200, 204)
-
-    except Exception as error:
-        print("BROADCAST SAVE ERROR:", repr(error))
-        return False
-
-
-def clear_broadcast_message(user_id):
-    try:
-        response = HTTP.patch(
-            f"{SUPABASE_URL}/rest/v1/bot_users",
-            headers=HEADERS,
-            params={"user_id": f"eq.{user_id}"},
-            json={
-                "broadcast_message_id": None,
-                "broadcast_chat_id": None,
-                "broadcast_invite_link": None
-            },
-            timeout=(5, 15)
-        )
-
-        print(
-            "BROADCAST TRACKING CLEARED:",
-            user_id,
-            response.status_code
-        )
-
-        return response.status_code in (200, 204)
-
-    except Exception as error:
-        print("BROADCAST CLEAR ERROR:", repr(error))
-        return False
-
-
-def send_photo_broadcast(button_text, invite_link):
-    with BROADCAST_LOCK:
-        photo_file_id = BROADCAST_STATE.get("photo_file_id")
-        caption = BROADCAST_STATE.get("caption", "")
-
-    if not photo_file_id:
-        send_admin("âŒ Broadcast Photo à²¸à²¿à²—à²²à²¿à²²à³à²².")
-        return
-
-    users = get_all_users()
-
-    if users is None:
-        send_admin("âŒ Users Database à²“à²¦à²²à³ à²†à²—à²²à²¿à²²à³à²².")
-        return
-
-    if not users:
-        send_admin("à²¯à²¾à²µà³à²¦à³‡ Users à²‡à²²à³à²².")
-        return
-
-    send_admin(
-        "ðŸ“¢ PHOTO BROADCAST à²ªà³à²°à²¾à²°à²‚à²­à²µà²¾à²—à²¿à²¦à³†.\n\n"
-        f"ðŸ‘¥ à²’à²Ÿà³à²Ÿà³ Users: {len(users)}"
-    )
-
-    success = 0
-    failed = 0
-    tracking_failed = 0
-
-    for target_id in users:
-        payload = {
-            "chat_id": target_id,
-            "photo": photo_file_id,
-            "reply_markup": {
-                "inline_keyboard": [[
-                    {
-                        "text": button_text,
-                        "url": invite_link
-                    }
-                ]]
-            }
-        }
-
-        if caption:
-            payload["caption"] = caption
-
-        result = telegram("sendPhoto", payload)
-
-        if result.get("ok"):
-            success += 1
-
-            message_id = result.get(
-                "result", {}
-            ).get("message_id")
-
-            if message_id:
-                if not save_broadcast_message(
-                    target_id,
-                    message_id,
-                    invite_link
-                ):
-                    tracking_failed += 1
-            else:
-                tracking_failed += 1
-
-        else:
-            failed += 1
-            print("PHOTO BROADCAST FAILED:", target_id, result)
-
-        time.sleep(0.05)
-
-    with BROADCAST_LOCK:
-        BROADCAST_STATE["step"] = None
-        BROADCAST_STATE["photo_file_id"] = None
-        BROADCAST_STATE["caption"] = ""
-
-    send_admin(
-        "âœ… PHOTO BROADCAST COMPLETED\n\n"
-        f"ðŸ‘¥ à²’à²Ÿà³à²Ÿà³ Users: {len(users)}\n"
-        f"âœ… Photo à²¹à³‹à²¦à²µà²°à³: {success}\n"
-        f"âŒ à²µà²¿à²«à²²à²µà²¾à²¦à²µà²°à³: {failed}\n"
-        f"âš ï¸ Tracking à²µà²¿à²«à²²: {tracking_failed}"
-    )
-
-
-def handle_broadcast_admin_message(message):
-    user_id = message.get("from", {}).get("id")
-    chat_type = message.get("chat", {}).get("type")
-
-    if user_id != ADMIN_ID or chat_type != "private":
-        return False
-
-    text = message.get("text", "").strip()
-
-    with BROADCAST_LOCK:
-        step = BROADCAST_STATE.get("step")
-
-    if not step:
-        return False
-
-    if text == "/cancel":
-        with BROADCAST_LOCK:
-            BROADCAST_STATE["step"] = None
-            BROADCAST_STATE["photo_file_id"] = None
-            BROADCAST_STATE["caption"] = ""
-
-        send_admin("âŒ Photo Broadcast Cancel à²®à²¾à²¡à²²à²¾à²—à²¿à²¦à³†.")
-        return True
-
-    if text.startswith("/"):
-        send_admin(
-            "âš ï¸ Broadcast à²ªà³à²°à²•à³à²°à²¿à²¯à³† à²¨à²¡à³†à²¯à³à²¤à³à²¤à²¿à²¦à³†.\n"
-            "/cancel à²•à²³à³à²¹à²¿à²¸à²¿ à²°à²¦à³à²¦à³à²ªà²¡à²¿à²¸à²¬à²¹à³à²¦à³."
-        )
-        return True
-
-    if step == "photo":
-        photos = message.get("photo", [])
-
-        if not photos:
-            send_admin("âŒ à²¦à²¯à²µà²¿à²Ÿà³à²Ÿà³ Photo à²œà³Šà²¤à³†à²—à³† Caption à²•à²³à³à²¹à²¿à²¸à²¿.")
-            return True
-
-        with BROADCAST_LOCK:
-            BROADCAST_STATE["photo_file_id"] = photos[-1]["file_id"]
-            BROADCAST_STATE["caption"] = message.get("caption", "").strip()
-            BROADCAST_STATE["step"] = "button"
-
-        send_admin(
-            "âœ… Photo à²¸à³à²µà³€à²•à²°à²¿à²¸à²²à²¾à²—à²¿à²¦à³†.\n\n"
-            "à²ˆà²— Button Name à²®à²¤à³à²¤à³ Request-to-Join Invite Link à²•à²³à³à²¹à²¿à²¸à²¿.\n\n"
-            "Format:\n"
-            "Button Name | https://t.me/+XXXXXXXX\n\n"
-            "à²‰à²¦à²¾à²¹à²°à²£à³†:\n"
-            "ðŸ’Ž REQUEST JOIN | https://t.me/+XXXXXXXX"
-        )
-
-        return True
-
-    if step == "button":
-        if "|" not in text:
-            send_admin(
-                "âŒ à²¤à²ªà³à²ªà²¾à²¦ Format.\n\n"
-                "Button Name | https://t.me/+XXXXXXXX"
-            )
-            return True
-
-        button_text, invite_link = [
-            item.strip() for item in text.split("|", 1)
-        ]
-
-        if not button_text or len(button_text) > 64:
-            send_admin("âŒ Button Name à²–à²¾à²²à²¿ à²‡à²°à²¬à²¾à²°à²¦à³ à²…à²¥à²µà²¾ 64 à²…à²•à³à²·à²° à²®à³€à²°à²¬à²¾à²°à²¦à³.")
-            return True
-
-        if not invite_link.startswith("https://t.me/"):
-            send_admin("âŒ à²¸à²°à²¿à²¯à²¾à²¦ Telegram Invite Link à²•à²³à³à²¹à²¿à²¸à²¿.")
-            return True
-
-        send_photo_broadcast(button_text, invite_link)
-        return True
-
-    return False
-
-
-def handle_broadcast_join_request(join_request):
-    user = join_request.get("from", {})
-    user_id = user.get("id")
-
-    invite_data = join_request.get("invite_link") or {}
-    received_invite_link = invite_data.get("invite_link")
-
-    if not user_id or not received_invite_link:
-        print("BROADCAST JOIN REQUEST: USER OR INVITE LINK MISSING")
-        return
-
-    try:
-        response = HTTP.get(
-            f"{SUPABASE_URL}/rest/v1/bot_users",
-            headers=HEADERS,
-            params={
-                "select": (
-                    "user_id,broadcast_message_id,"
-                    "broadcast_chat_id,broadcast_invite_link"
-                ),
-                "user_id": f"eq.{user_id}",
-                "limit": "1"
-            },
-            timeout=(5, 15)
-        )
-
-        if response.status_code != 200:
-            print(
-                "BROADCAST JOIN LOOKUP ERROR:",
-                response.status_code,
-                response.text
-            )
-            return
-
-        rows = response.json()
-
-        if not rows:
-            print("BROADCAST JOIN: USER NOT FOUND:", user_id)
-            return
-
-        row = rows[0]
-
-        saved_link = row.get("broadcast_invite_link")
-        message_id = row.get("broadcast_message_id")
-        chat_id = row.get("broadcast_chat_id")
-
-        if not saved_link or saved_link != received_invite_link:
-            print("BROADCAST JOIN: INVITE LINK DOES NOT MATCH:", user_id)
-            return
-
-        if not message_id or not chat_id:
-            print("BROADCAST JOIN: MESSAGE TRACKING MISSING:", user_id)
-            return
-
-        delete_telegram_message(chat_id, message_id)
-        clear_broadcast_message(user_id)
-
-        print(
-            "BROADCAST PHOTO DELETED AFTER REAL JOIN REQUEST:",
-            user_id,
-            message_id
-        )
-
-    except Exception as error:
-        print("BROADCAST JOIN HANDLER ERROR:", repr(error))
-
-
-# --------------------------------
-# ADMIN COMMANDS
-# --------------------------------
-
 def handle_admin_command(message):
     user_id = message.get("from", {}).get("id")
     text = message.get("text", "").strip()
@@ -946,11 +628,11 @@ def handle_admin_command(message):
         users = get_all_users()
 
         if users is None:
-            send_admin("âŒ Users Database à²“à²¦à²²à³ à²†à²—à²²à²¿à²²à³à²².")
+            send_admin("❌ Users Database ಓದಲು ಆಗಲಿಲ್ಲ.")
         else:
             send_admin(
-                "ðŸ‘¥ BOT USERS REPORT\n\n"
-                f"à²’à²Ÿà³à²Ÿà³ à²¬à²³à²•à³†à²¦à²¾à²°à²°à³: {len(users)}"
+                "👥 BOT USERS REPORT\n\n"
+                f"ಒಟ್ಟು ಬಳಕೆದಾರರು: {len(users)}"
             )
 
         return True
@@ -960,23 +642,72 @@ def handle_admin_command(message):
         movies = get_movies()
 
         if users is None:
-            send_admin("âŒ Users Database à²“à²¦à²²à³ à²†à²—à²²à²¿à²²à³à²².")
+            send_admin("❌ Users Database ಓದಲು ಆಗಲಿಲ್ಲ.")
             return True
 
         if movies is None:
-            send_admin("âŒ Movie Database à²“à²¦à²²à³ à²†à²—à²²à²¿à²²à³à²².")
+            send_admin("❌ Movie Database ಓದಲು ಆಗಲಿಲ್ಲ.")
             return True
 
         send_admin(
-            "ðŸ“Š BOT STATISTICS\n\n"
-            f"ðŸ‘¥ à²’à²Ÿà³à²Ÿà³ Users: {len(users)}\n"
-            f"ðŸŽ¬ à²’à²Ÿà³à²Ÿà³ Movie Files: {len(movies)}"
+            "📊 BOT STATISTICS\n\n"
+            f"👥 ಒಟ್ಟು Users: {len(users)}\n"
+            f"🎬 ಒಟ್ಟು Movie Files: {len(movies)}"
         )
 
         return True
 
     if command == "/broadcast":
-        start_photo_broadcast()
+        parts = text.split(maxsplit=1)
+
+        if len(parts) < 2 or not parts[1].strip():
+            send_admin(
+                "❌ ಮೆಸೇಜ್ ಬರೆಯಿರಿ.\n\n"
+                "ಉದಾಹರಣೆ:\n"
+                "/broadcast ಹೊಸ ಸಿನಿಮಾ ಬಂದಿದೆ 🎬"
+            )
+            return True
+
+        broadcast_text = parts[1].strip()
+        users = get_all_users()
+
+        if users is None:
+            send_admin("❌ Users Database ಓದಲು ಆಗಲಿಲ್ಲ.")
+            return True
+
+        if not users:
+            send_admin("ಯಾವುದೇ Users ಇಲ್ಲ.")
+            return True
+
+        send_admin(
+            "📢 Broadcast ಪ್ರಾರಂಭವಾಗಿದೆ.\n"
+            f"ಒಟ್ಟು Users: {len(users)}"
+        )
+
+        success = 0
+        failed = 0
+
+        for target_id in users:
+            result = telegram("sendMessage", {
+                "chat_id": target_id,
+                "text": broadcast_text
+            })
+
+            if result.get("ok"):
+                success += 1
+            else:
+                failed += 1
+                print("BROADCAST FAILED:", target_id, result)
+
+            time.sleep(0.05)
+
+        send_admin(
+            "✅ BROADCAST COMPLETED\n\n"
+            f"👥 ಒಟ್ಟು Users: {len(users)}\n"
+            f"✅ ಮೆಸೇಜ್ ಹೋದವರು: {success}\n"
+            f"❌ ಮೆಸೇಜ್ ಹೋಗದವರು: {failed}"
+        )
+
         return True
 
     return False
@@ -1432,7 +1163,7 @@ def save_user_request_once(user_id):
 
 
 # --------------------------------
-# FILE SIZE
+# FILE SIZE - SUPPORT LARGE FILE SIZES
 # --------------------------------
 
 FILE_SIZE_CACHE = {}
@@ -1533,12 +1264,12 @@ def extract_poster_metadata(caption):
     caption = str(caption or "")
 
     year_match = re.search(
-        r"(?im)^[ \t]*(?:ðŸ—“[ \t]*)?Year[ \t]*[:ï¼š\-][ \t]*((?:19|20)\d{2})\b",
+        r"(?im)^[ \t]*(?:🗓[ \t]*)?Year[ \t]*[:：\-][ \t]*((?:19|20)\d{2})\b",
         caption
     )
 
     language_match = re.search(
-        r"(?im)^[ \t]*(?:ðŸŽ™[ \t]*)?Language[ \t]*[:ï¼š\-][ \t]*(.*?)[ \t]*$",
+        r"(?im)^[ \t]*(?:🎙[ \t]*)?Language[ \t]*[:：\-][ \t]*(.*?)[ \t]*$",
         caption
     )
 
@@ -1625,16 +1356,16 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
             SOURCE_MOVIE_CHANNEL_2_ID != 0
             and str(source_chat_id) == str(SOURCE_MOVIE_CHANNEL_2_ID)
         ):
-            button_text = "ðŸŸ¢â¬‡ï¸Download"
+            button_text = "🟢⬇️Download"
 
         else:
-            button_text = f"ðŸŽ¬ {display_title} | {suffix}"
+            button_text = f"🎬 {display_title} | {suffix}"
 
             if len(button_text) > 64:
                 fixed_suffix = f" | {suffix}"
 
                 available_title_length = (
-                    64 - len("ðŸŽ¬ ") - len(fixed_suffix)
+                    64 - len("🎬 ") - len(fixed_suffix)
                 )
 
                 if available_title_length < 1:
@@ -1649,7 +1380,7 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
                     fixed_suffix = f" | {suffix}"
 
                     available_title_length = (
-                        64 - len("ðŸŽ¬ ") - len(fixed_suffix)
+                        64 - len("🎬 ") - len(fixed_suffix)
                     )
 
                 available_title_length = max(1, available_title_length)
@@ -1662,7 +1393,7 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
                     else:
                         display_title = display_title[:available_title_length]
 
-                button_text = f"ðŸŽ¬ {display_title} | {suffix}"
+                button_text = f"🎬 {display_title} | {suffix}"
 
         deep_link = (
             f"https://t.me/{BOT_USERNAME}?start=movie_{movie_id}"
@@ -1673,19 +1404,21 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
             "url": deep_link
         }])
 
+    # SHARE BUTTON - LAST BUTTON
+
     share_channel_link = "https://t.me/+P7zk8IVIVb9hYjZl"
 
     share_text = (
-        "ðŸ‘‹ Hello! Welcome to Our Movie Channel â¤ï¸\n\n"
-        "ðŸŽ¬ All Types of Movies Are Available Here!\n"
-        "ðŸ¿ Kannada | Telugu | Tamil | Hindi | Malayalam | English\n\n"
-        "ðŸ‘‡ Join Our Channel and Enjoy Unlimited Movies!\n"
-        "ðŸ”— " + share_channel_link + "\n\n"
-        "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\n\n"
-        "ðŸ‘‹ à²¨à²®à²¸à³à²•à²¾à²°! à²¨à²®à³à²® Movie Channelâ€Œà²—à³† à²¸à³à²µà²¾à²—à²¤ â¤ï¸\n\n"
-        "ðŸŽ¬ à²‡à²²à³à²²à²¿ à²Žà²²à³à²²à²¾ à²°à³€à²¤à²¿à²¯ à²¸à²¿à²¨à²¿à²®à²¾à²—à²³à³ à²²à²­à³à²¯à²µà²¿à²µà³†!\n"
-        "ðŸ¿ à²•à²¨à³à²¨à²¡ | à²¤à³†à²²à³à²—à³ | à²¤à²®à²¿à²³à³ | à²¹à²¿à²‚à²¦à²¿ | à²®à²²à²¯à²¾à²³à²‚ | à²‡à²‚à²—à³à²²à²¿à²·à³\n\n"
-        "All Movie Channel ðŸ‘‡\n"
+        "👋 Hello! Welcome to Our Movie Channel ❤️\n\n"
+        "🎬 All Types of Movies Are Available Here!\n"
+        "🍿 Kannada | Telugu | Tamil | Hindi | Malayalam | English\n\n"
+        "👇 Join Our Channel and Enjoy Unlimited Movies!\n"
+        "🔗 " + share_channel_link + "\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "👋 ನಮಸ್ಕಾರ! ನಮ್ಮ Movie Channel‌ಗೆ ಸ್ವಾಗತ ❤️\n\n"
+        "🎬 ಇಲ್ಲಿ ಎಲ್ಲಾ ರೀತಿಯ ಸಿನಿಮಾಗಳು ಲಭ್ಯವಿವೆ!\n"
+        "🍿 ಕನ್ನಡ | ತೆಲುಗು | ತಮಿಳು | ಹಿಂದಿ | ಮಲಯಾಳಂ | ಇಂಗ್ಲಿಷ್\n\n"
+        "All Movie Channel 👇\n"
         + share_channel_link + "\n"
         + share_channel_link + "\n\n"
         "Backup 1 Channel\n"
@@ -1701,7 +1434,7 @@ def get_buttons(movies, poster_caption="", poster_movie_name=""):
     )
 
     keyboard.append([{
-        "text": "ðŸ’Ž Share This Channel Your Friend",
+        "text": "💎 Share This Channel Your Friend",
         "url": share_url
     }])
 
@@ -1729,15 +1462,15 @@ def publish_poster(message):
         return
 
     if not caption:
-        send_admin("âŒ à²«à³‹à²Ÿà³‹ à²œà³Šà²¤à³†à²—à³† Movie à²¹à³†à²¸à²°à²¨à³à²¨à³ Caption à²¨à²²à³à²²à²¿ à²¹à²¾à²•à²¿ à²•à²³à³à²¹à²¿à²¸à²¿.")
+        send_admin("❌ ಫೋಟೋ ಜೊತೆಗೆ Movie ಹೆಸರನ್ನು Caption ನಲ್ಲಿ ಹಾಕಿ ಕಳುಹಿಸಿ.")
         return
 
     poster_movie_name = extract_poster_title(caption)
 
     if not poster_movie_name:
         send_admin(
-            "âŒ Poster Caption à²¨à²²à³à²²à²¿ Movie Title à²¸à²¿à²—à²²à²¿à²²à³à²².\n"
-            "Title: à²¨à²‚à²¤à²° à²¸à²¿à²¨à²¿à²®à²¾ à²¹à³†à²¸à²°à³ à²¬à²°à³†à²¯à²¿à²°à²¿."
+            "❌ Poster Caption ನಲ್ಲಿ Movie Title ಸಿಗಲಿಲ್ಲ.\n"
+            "Title: ನಂತರ ಸಿನಿಮಾ ಹೆಸರು ಬರೆಯಿರಿ."
         )
         return
 
@@ -1747,16 +1480,16 @@ def publish_poster(message):
 
     if not movies:
         send_admin(
-            "âŒ à²ˆ Movie à²«à³ˆà²²à³ Database à²¨à²²à³à²²à²¿ à²¸à²¿à²—à²²à²¿à²²à³à²².\n\n"
-            f"à²¹à³à²¡à³à²•à²¿à²¦ Movie à²¹à³†à²¸à²°à³: {poster_movie_name}\n\n"
-            "à²®à³Šà²¦à²²à³ Movie à²«à³ˆà²²à³ à²…à²¥à²µà²¾ Photo Post à²…à²¨à³à²¨à³ Private Movie Channel à²—à³† à²¹à²¾à²•à²¿.\n"
-            "à²…à²¦à³ Index à²†à²¦ à²¨à²‚à²¤à²° Poster à²•à²³à³à²¹à²¿à²¸à²¿."
+            "❌ ಈ Movie ಫೈಲ್ Database ನಲ್ಲಿ ಸಿಗಲಿಲ್ಲ.\n\n"
+            f"ಹುಡುಕಿದ Movie ಹೆಸರು: {poster_movie_name}\n\n"
+            "ಮೊದಲು Movie ಫೈಲ್ ಅಥವಾ Photo Post ಅನ್ನು Private Movie Channel ಗೆ ಹಾಕಿ.\n"
+            "ಅದು Index ಆದ ನಂತರ Poster ಕಳುಹಿಸಿ."
         )
         return
 
     poster_caption = (
         caption
-        + "\n\nðŸ‘‘ ð‚ð‹ðˆð‚ðŠ ðð”ð“ð“ðŽð ð“ðŽ ðƒðŽð–ðð‹ðŽð€ðƒ ðŸ‘‘"
+        + "\n\n👑 𝐂𝐋𝐈𝐂𝐊 𝐁𝐔𝐓𝐓𝐎𝐍 𝐓𝐎 𝐃𝐎𝐖𝐍𝐋𝐎𝐀𝐃 👑"
     )
 
     poster_channels = [
@@ -1781,6 +1514,7 @@ def publish_poster(message):
             "caption": poster_caption,
             "reply_markup": reply_markup
         })
+        
 
         print(
             "POSTER SEND RESULT:",
@@ -1796,12 +1530,12 @@ def publish_poster(message):
             failed_count += 1
 
     send_admin(
-        "ðŸ“¢ POSTER SENDING COMPLETED\n\n"
-        f"ðŸŽ¬ Poster Title: {poster_movie_name}\n"
-        f"ðŸ“ à²’à²Ÿà³à²Ÿà³ à²«à³ˆà²²à³ à²¦à²¾à²–à²²à³†à²—à²³à³: {len(movies)}\n\n"
-        f"âœ… à²¯à²¶à²¸à³à²µà²¿à²¯à²¾à²—à²¿ à²¹à³‹à²¦ à²šà²¾à²¨à³†à²²à³â€Œà²—à²³à³: {success_count}\n"
-        f"âŒ à²µà²¿à²«à²²à²µà²¾à²¦ à²šà²¾à²¨à³†à²²à³â€Œà²—à²³à³: {failed_count}\n\n"
-        f"à²’à²Ÿà³à²Ÿà³ à²šà²¾à²¨à³†à²²à³â€Œà²—à²³à³: {len(poster_channels)}"
+        "📢 POSTER SENDING COMPLETED\n\n"
+        f"🎬 Poster Title: {poster_movie_name}\n"
+        f"📁 ಒಟ್ಟು ಫೈಲ್ ದಾಖಲೆಗಳು: {len(movies)}\n\n"
+        f"✅ ಯಶಸ್ವಿಯಾಗಿ ಹೋದ ಚಾನೆಲ್‌ಗಳು: {success_count}\n"
+        f"❌ ವಿಫಲವಾದ ಚಾನೆಲ್‌ಗಳು: {failed_count}\n\n"
+        f"ಒಟ್ಟು ಚಾನೆಲ್‌ಗಳು: {len(poster_channels)}"
     )
 
 
@@ -1813,13 +1547,13 @@ def extract_source_movie_title(file_name, caption=""):
     caption = str(caption or "").strip()
 
     title_match = re.search(
-        r"(?im)^[ \t]*(?:ðŸŽ¬[ \t]*)?Title[ \t]*[:ï¼š\-][ \t]*(.+?)[ \t]*$",
+        r"(?im)^[ \t]*(?:🎬[ \t]*)?Title[ \t]*[:：\-][ \t]*(.+?)[ \t]*$",
         caption
     )
 
     if title_match:
         title = title_match.group(1).strip()
-        title = title.lstrip("-â€“â€” \u00a0").strip()
+        title = title.lstrip("-–— \u00a0").strip()
 
         if title and not re.match(
             r"(?i)^(?:year|quality|language|size|file\s*size|channel\s*link)\b",
@@ -1839,7 +1573,7 @@ def extract_source_movie_title(file_name, caption=""):
             continue
 
         if re.match(
-            r"(?i)^(?:title|year|quality|language|size|file\s*size|channel\s*link)\s*[:ï¼š\-]",
+            r"(?i)^(?:title|year|quality|language|size|file\s*size|channel\s*link)\s*[:：\-]",
             line
         ):
             continue
@@ -1859,6 +1593,8 @@ def index_movie_file(message):
 
     source_message_id = message.get("message_id")
     source_chat_id = message.get("chat", {}).get("id")
+
+    # SECOND CHANNEL TEXT / LINK POSTS
 
     if (
         str(source_chat_id) == str(SOURCE_MOVIE_CHANNEL_2_ID)
@@ -1955,6 +1691,8 @@ def index_movie_file(message):
 
         return
 
+    # NORMAL MOVIE FILE / PHOTO INDEXING
+
     file_id = None
     file_type = None
     file_name = ""
@@ -2023,10 +1761,10 @@ def get_delivery_caption():
     return (
         "@Movies_file_group\n"
         "@Movies_file_group\n\n"
-        "<b>Join your channel ðŸ‘‡</b>\n"
+        "<b>Join your channel 👇</b>\n"
         "https://t.me/+OSwiFHgS9GYxMGQ1\n"
         "https://t.me/+OSwiFHgS9GYxMGQ1\n\n"
-        "<b>Miss Channel Backup  Join ðŸ¤—</b>\n"
+        "<b>Miss Channel Backup  Join 🤗</b>\n"
         "https://t.me/+tL9TDpLtOk5mZjhl\n"
         "https://t.me/+tL9TDpLtOk5mZjhl"
     )
@@ -2034,15 +1772,15 @@ def get_delivery_caption():
 
 def send_delivery_notice(user_id):
     notice = (
-        "âš¡ðŸ“¥ <b>Please forward the file as soon as possible!</b>\n\n"
-        "â³ The file will be automatically deleted after 5 minutes.\n\n"
-        "ðŸ”„ If you need the file again, click the button in the channel.\n\n"
-        "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\n\n"
-        "âš¡ðŸ“¥ <b>à²«à³ˆà²²à³ à²¬à³‡à²—à²¨à³† à²«à²¾à²°à³à²µà²°à³à²¡à³ à²®à²¾à²¡à²¿à²•à³Šà²³à³à²³à²¿!</b>\n\n"
-        "â³ 5 à²¨à²¿à²®à²¿à²·à²—à²³ à²¨à²‚à²¤à²° à²«à³ˆà²²à³ à²†à²Ÿà³‹à²®à³à²¯à²¾à²Ÿà²¿à²•à³ à²†à²—à²¿ à²¡à²¿à²²à³€à²Ÿà³ à²†à²—à³à²¤à³à²¤à²¦à³†.\n\n"
-        "ðŸ”„ à²®à²¤à³à²¤à³† à²«à³ˆà²²à³ à²¬à³‡à²•à²¾à²¦à²°à³† à²šà²¾à²¨à³†à²²à³â€Œà²¨à²²à³à²²à²¿ à²•à³à²²à²¿à²•à³ à²®à²¾à²¡à²¿.\n\n"
-        "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\n"
-        "â¤ï¸ Enjoy Watching! ðŸŽ¬"
+        "⚡📥 <b>Please forward the file as soon as possible!</b>\n\n"
+        "⏳ The file will be automatically deleted after 5 minutes.\n\n"
+        "🔄 If you need the file again, click the button in the channel.\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "⚡📥 <b>ಫೈಲ್ ಬೇಗನೆ ಫಾರ್ವರ್ಡ್ ಮಾಡಿಕೊಳ್ಳಿ!</b>\n\n"
+        "⏳ 5 ನಿಮಿಷಗಳ ನಂತರ ಫೈಲ್ ಆಟೋಮ್ಯಾಟಿಕ್ ಆಗಿ ಡಿಲೀಟ್ ಆಗುತ್ತದೆ.\n\n"
+        "🔄 ಮತ್ತೆ ಫೈಲ್ ಬೇಕಾದರೆ ಚಾನೆಲ್‌ನಲ್ಲಿ ಕ್ಲಿಕ್ ಮಾಡಿ.\n\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "❤️ Enjoy Watching! 🎬"
     )
 
     telegram("sendChatAction", {
@@ -2073,7 +1811,7 @@ def deliver_movie_to_user(user_id, movie):
     all_movies = get_movies()
 
     if all_movies is None:
-        send_admin("âŒ Movie Database à²“à²¦à²²à³ à²†à²—à²²à²¿à²²à³à²².")
+        send_admin("❌ Movie Database ಓದಲು ಆಗಲಿಲ್ಲ.")
         return False
 
     selected_source_chat = movie.get("source_chat_id")
@@ -2244,11 +1982,11 @@ def deliver_movie_to_user(user_id, movie):
 
     if failed_count > 0:
         send_admin(
-            "âš ï¸ à²•à³†à²²à²µà³ Movie à²«à³ˆà²²à³/à²ªà³‹à²¸à³à²Ÿà³â€Œà²—à²³à³ à²•à²³à³à²¹à²¿à²¸à²²à²¾à²—à²²à²¿à²²à³à²².\n"
+            "⚠️ ಕೆಲವು Movie ಫೈಲ್/ಪೋಸ್ಟ್‌ಗಳು ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ.\n"
             f"Movie: {movie.get('movie_name')}\n"
             f"User ID: {user_id}\n"
-            f"à²¯à²¶à²¸à³à²µà²¿: {success_count}\n"
-            f"à²µà²¿à²«à²²: {failed_count}"
+            f"ಯಶಸ್ವಿ: {success_count}\n"
+            f"ವಿಫಲ: {failed_count}"
         )
 
     return success_count > 0
@@ -2276,7 +2014,7 @@ def handle_start(message):
     if len(parts) < 2 or not parts[1].startswith("movie_"):
         telegram("sendMessage", {
             "chat_id": chat_id,
-            "text": "ðŸŽ¬ Movie Download Bot Ready."
+            "text": "🎬 Movie Download Bot Ready."
         })
         return
 
@@ -2286,7 +2024,7 @@ def handle_start(message):
     except ValueError:
         telegram("sendMessage", {
             "chat_id": chat_id,
-            "text": "âŒ à²¤à²ªà³à²ªà²¾à²¦ Movie Link."
+            "text": "❌ ತಪ್ಪಾದ Movie Link."
         })
         return
 
@@ -2295,7 +2033,7 @@ def handle_start(message):
     if not movie:
         telegram("sendMessage", {
             "chat_id": chat_id,
-            "text": "âŒ Movie à²«à³ˆà²²à³ à²¸à²¿à²—à²²à²¿à²²à³à²²."
+            "text": "❌ Movie ಫೈಲ್ ಸಿಗಲಿಲ್ಲ."
         })
         return
 
@@ -2304,7 +2042,7 @@ def handle_start(message):
     if already_requested is None:
         telegram("sendMessage", {
             "chat_id": chat_id,
-            "text": "âŒ Database check à²®à²¾à²¡à²²à³ à²†à²—à²²à²¿à²²à³à²². à²®à²¤à³à²¤à³† à²ªà³à²°à²¯à²¤à³à²¨à²¿à²¸à²¿."
+            "text": "❌ Database check ಮಾಡಲು ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
         })
         return
 
@@ -2323,7 +2061,7 @@ def handle_start(message):
     if not saved:
         telegram("sendMessage", {
             "chat_id": chat_id,
-            "text": "âŒ Movie à²†à²¯à³à²•à³† à²‰à²³à²¿à²¸à²²à³ à²†à²—à²²à²¿à²²à³à²². à²®à²¤à³à²¤à³† à²ªà³à²°à²¯à²¤à³à²¨à²¿à²¸à²¿."
+            "text": "❌ Movie ಆಯ್ಕೆ ಉಳಿಸಲು ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
         })
         return
 
@@ -2332,15 +2070,15 @@ def handle_start(message):
     join_message = telegram("sendMessage", {
         "chat_id": chat_id,
         "text": (
-            "ðŸŽ¬ MOVIE FILE + Link REQUEST\n\n"
-            "Request Join Wait 10 SecðŸ‘‡.\n"
-            "âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸âž–ï¸\n\n"
-            "à²°à²¿à²•à³à²µà³†à²¸à³à²Ÿà³ à²œà²¾à²¯à²¿à²¨à³ wait 10 à²¸à³†à²•à³†à²‚à²¡à³ðŸ‘‡.\n"
+            "🎬 MOVIE FILE + Link REQUEST\n\n"
+            "Request Join Wait 10 Sec👇.\n"
+            "➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️➖️\n\n"
+            "ರಿಕ್ವೆಸ್ಟ್ ಜಾಯಿನ್ wait 10 ಸೆಕೆಂಡ್👇.\n"
         ),
         "reply_markup": {
             "inline_keyboard": [[
                 {
-                    "text": "ðŸ’Ž REQUEST JOIN MOVIE FILE",
+                    "text": "💎 REQUEST JOIN MOVIE FILE",
                     "url": CHANNEL_INVITE_LINK
                 }
             ]]
@@ -2353,7 +2091,7 @@ def handle_start(message):
         delete_pending_download(user_id)
 
         send_admin(
-            "âŒ Request Button à²•à²³à³à²¹à²¿à²¸à²²à³ à²†à²—à²²à²¿à²²à³à²².\n"
+            "❌ Request Button ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ.\n"
             f"User ID: {user_id}\n"
             f"Error: {join_message}"
         )
@@ -2389,16 +2127,12 @@ def handle_join_request(join_request):
     print("REQUEST USER ID:", user_id)
     print("--------------------------------")
 
-    if not user_id:
-        print("JOIN REQUEST ERROR: USER ID MISSING")
-        return
-
-    # PHOTO BROADCAST JOIN REQUEST
-    handle_broadcast_join_request(join_request)
-
-    # KEEP EXISTING MOVIE JOIN REQUEST CHANNEL CHECK
     if str(received_channel_id) != str(MOVIE_CHANNEL_ID):
         print("JOIN REQUEST IGNORED: CHANNEL ID DOES NOT MATCH")
+        return
+
+    if not user_id:
+        print("JOIN REQUEST ERROR: USER ID MISSING")
         return
 
     pending = get_pending_download(user_id)
@@ -2407,14 +2141,14 @@ def handle_join_request(join_request):
         print("NO PENDING MOVIE FOR USER:", user_id)
 
         send_admin(
-            "âš ï¸ Join Request à²¬à²‚à²¦à²¿à²¦à³†, à²†à²¦à²°à³† Pending Movie à²¸à²¿à²—à²²à²¿à²²à³à²².\n"
+            "⚠️ Join Request ಬಂದಿದೆ, ಆದರೆ Pending Movie ಸಿಗಲಿಲ್ಲ.\n"
             f"User ID: {user_id}"
         )
         return
 
     if not save_user_request_once(user_id):
         send_admin(
-            "âŒ à²¨à²¿à²œà²µà²¾à²¦ Join Request à²¬à²‚à²¦à²°à³‚ User Request Status à²‰à²³à²¿à²¸à²²à²¾à²—à²²à²¿à²²à³à²².\n"
+            "❌ ನಿಜವಾದ Join Request ಬಂದರೂ User Request Status ಉಳಿಸಲಾಗಲಿಲ್ಲ.\n"
             f"User ID: {user_id}"
         )
         return
@@ -2435,7 +2169,7 @@ def handle_join_request(join_request):
 
     if not movie:
         send_admin(
-            "âŒ Pending Movie Database à²¨à²²à³à²²à²¿ à²¸à²¿à²—à²²à²¿à²²à³à²².\n"
+            "❌ Pending Movie Database ನಲ್ಲಿ ಸಿಗಲಿಲ್ಲ.\n"
             f"User ID: {user_id}\n"
             f"Movie ID: {movie_id}"
         )
@@ -2447,18 +2181,18 @@ def handle_join_request(join_request):
         delete_pending_download(user_id)
 
         send_admin(
-            "âœ… Movie à²•à²³à³à²¹à²¿à²¸à²²à²¾à²—à²¿à²¦à³†!\n"
+            "✅ Movie ಕಳುಹಿಸಲಾಗಿದೆ!\n"
             f"Movie: {movie['movie_name']}\n"
             f"User ID: {user_id}\n"
-            "Join Request à²…à²¨à³à²¨à³ Bot approve à²®à²¾à²¡à²¿à²²à³à²²."
+            "Join Request ಅನ್ನು Bot approve ಮಾಡಿಲ್ಲ."
         )
 
     else:
         print("MOVIE DELIVERY FAILED. REQUEST STATE KEPT:", user_id)
 
         send_admin(
-            "âš ï¸ Join Request à²¬à²‚à²¦à²¿à²¦à³†. User Request Status à²‰à²³à²¿à²¸à²²à²¾à²—à²¿à²¦à³†.\n"
-            "à²«à³ˆà²²à³ à²•à²³à³à²¹à²¿à²¸à²²à³ à²µà²¿à²«à²²à²µà²¾à²—à²¿à²¦à³†.\n"
+            "⚠️ Join Request ಬಂದಿದೆ. User Request Status ಉಳಿಸಲಾಗಿದೆ.\n"
+            "ಫೈಲ್ ಕಳುಹಿಸಲು ವಿಫಲವಾಗಿದೆ.\n"
             f"User ID: {user_id}\n"
             f"Movie: {movie.get('movie_name')}"
         )
@@ -2497,7 +2231,7 @@ def webhook():
 
         except Exception as error:
             print("JOIN REQUEST HANDLER CRASH:", repr(error))
-            send_admin("âŒ Join Request Handler Error:\n" + str(error))
+            send_admin("❌ Join Request Handler Error:\n" + str(error))
 
         return jsonify({"ok": True})
 
@@ -2519,10 +2253,10 @@ def webhook():
 
                 telegram("sendMessage", {
                     "chat_id": message.get("chat", {}).get("id"),
-                    "text": "âŒ Error à²†à²¯à²¿à²¤à³. à²®à²¤à³à²¤à³† à²ªà³à²°à²¯à²¤à³à²¨à²¿à²¸à²¿."
+                    "text": "❌ Error ಆಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
                 })
 
-                send_admin("âŒ Start Handler Error:\n" + str(error))
+                send_admin("❌ Start Handler Error:\n" + str(error))
 
             return jsonify({"ok": True})
 
@@ -2534,20 +2268,13 @@ def webhook():
                     handle_admin_command(message)
                     return jsonify({"ok": True})
 
-                if command == "/cancel":
-                    if handle_broadcast_admin_message(message):
-                        return jsonify({"ok": True})
-
-                if handle_broadcast_admin_message(message):
-                    return jsonify({"ok": True})
-
                 if message.get("photo"):
                     publish_poster(message)
                     return jsonify({"ok": True})
 
             except Exception as error:
                 print("ADMIN HANDLER ERROR:", repr(error))
-                send_admin("âŒ Admin Command Error:\n" + str(error))
+                send_admin("❌ Admin Command Error:\n" + str(error))
 
         return jsonify({"ok": True})
 
@@ -2566,7 +2293,7 @@ def webhook():
 
             except Exception as error:
                 print("MOVIE INDEX ERROR:", repr(error))
-                send_admin("âŒ Movie Index Error:\n" + str(error))
+                send_admin("❌ Movie Index Error:\n" + str(error))
 
             return jsonify({"ok": True})
 
