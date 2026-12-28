@@ -67,6 +67,13 @@ BOT_USERNAME = os.environ.get(
 
 CHANNEL_INVITE_LINK = "https://t.me/+EB30IZBLq6BiYWVl"
 
+# --------------------------------
+# BROADCAST JOIN MESSAGE TRACKING
+# --------------------------------
+
+BROADCAST_JOIN_MESSAGES = {}
+BROADCAST_JOIN_LOCK = threading.Lock()
+
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 WEBHOOK_SECRET = hashlib.sha256(BOT_TOKEN.encode()).hexdigest()
 AUTO_DELETE_SECONDS = 300
@@ -690,11 +697,28 @@ def handle_admin_command(message):
         for target_id in users:
             result = telegram("sendMessage", {
                 "chat_id": target_id,
-                "text": broadcast_text
+                "text": broadcast_text,
+                "reply_markup": {
+                    "inline_keyboard": [[
+                        {
+                            "text": "💎 REQUEST JOIN",
+                            "url": CHANNEL_INVITE_LINK
+                        }
+                    ]]
+                }
             })
 
             if result.get("ok"):
                 success += 1
+
+                message_id = result.get("result", {}).get("message_id")
+
+                if message_id:
+                    with BROADCAST_JOIN_LOCK:
+                        BROADCAST_JOIN_MESSAGES.setdefault(
+                            int(target_id), []
+                        ).append(int(message_id))
+
             else:
                 failed += 1
                 print("BROADCAST FAILED:", target_id, result)
@@ -1160,8 +1184,6 @@ def save_user_request_once(user_id):
     except Exception as error:
         print("DAILY REQUEST SAVE ERROR:", error)
         return False
-
-
 # --------------------------------
 # FILE SIZE - SUPPORT LARGE FILE SIZES
 # --------------------------------
@@ -1514,7 +1536,6 @@ def publish_poster(message):
             "caption": poster_caption,
             "reply_markup": reply_markup
         })
-        
 
         print(
             "POSTER SEND RESULT:",
@@ -2134,6 +2155,21 @@ def handle_join_request(join_request):
     if not user_id:
         print("JOIN REQUEST ERROR: USER ID MISSING")
         return
+
+    # DELETE ONLY THIS USER'S BROADCAST MESSAGES
+    with BROADCAST_JOIN_LOCK:
+        broadcast_messages = BROADCAST_JOIN_MESSAGES.pop(
+            int(user_id), []
+        )
+
+    for message_id in broadcast_messages:
+        delete_telegram_message(user_id, message_id)
+
+    print(
+        "BROADCAST MESSAGES AUTO DELETED:",
+        user_id,
+        broadcast_messages
+    )
 
     pending = get_pending_download(user_id)
 
